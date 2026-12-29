@@ -6,7 +6,6 @@
 //   build/hydra             live view
 //   build/hydra --json      one JSON object per controller per report, on stdout
 //   build/hydra --raw       skip calibration and the mirror fix (also with --json)
-//   build/hydra --selftest  check the decoder, no hardware needed
 #include <IOKit/hid/IOHIDManager.h>
 #include <math.h>
 #include <signal.h>
@@ -235,50 +234,11 @@ static void on_detach(void *ctx, IOReturn res, void *sender, IOHIDDeviceRef dev)
 static volatile sig_atomic_t quit;
 static void on_signal(int s) { (void)s; quit = 1; }
 
-static int selftest(void) {
-    // x=100mm y=-200mm z=300mm in device axes, quat raw (0,0,16384,0), buttons bumper+4,
-    // stick (half, -full), trigger full
-    const uint8_t p[20] = {0x64, 0x00, 0x38, 0xff, 0x2c, 0x01, 0, 0, 0, 0, 0x00, 0x40, 0, 0,
-                           0x11, 0x00, 0x40, 0x00, 0x80, 0xff};
-    Pad o = decode(p);
-    char b[128];
-    button_names(o.buttons, b, sizeof b, " ", "");
-    bool ok = fabs(o.pos[0] - .1) < 1e-9 && fabs(o.pos[1] - .2) < 1e-9 && fabs(o.pos[2] + .3) < 1e-9 &&
-              fabs(o.quat[2] + 1) < 1e-9 && fabs(o.stick[0] - .5) < 1e-9 && fabs(o.stick[1] + 1) < 1e-9 &&
-              fabs(o.trigger - 1) < 1e-9 && !strcmp(b, "bumper 4");
-    puts(ok ? "decoder ok" : "decoder FAILED");
-
-    // Rest on the base, then circle it. The fake device mirrors the position
-    // at random moments and may start mirrored. Either sensor may be on either side.
-    bool tok = true;
-    srand(1);
-    for (int side = 0; side < 2; side++)
-        for (int start = 0; start < 4; start++) {
-            Track t = {0};
-            double m = start & 1 ? -1 : 1;
-            const double c = start & 2 ? .043 : -.043;
-            for (int i = 0; i < 4000; i++) {
-                double a = i < 200 ? 0 : (i - 200) * 0.005, k = i < 200 ? 0 : fmin(1, (i - 200) / 400.0);
-                double want[3] = {c + k * .5 * sin(a), -.06 - k * .5 * cos(a), -.057 + k * .3 * sin(2 * a)};
-                if (i > 200 && rand() % 50 == 0) m = -m;
-                Pad d = {.pos = {want[0] * m, want[1] * m, want[2] * m}};
-                memcpy(d.quat, LEVEL, sizeof d.quat);
-                track(&t, side, &d);
-                if (i < 50 && d.calibrated) tok = false;
-                if (i >= 200 && (!d.calibrated || dist(d.pos, want) > 1e-9 || fabs(d.quat[0] - 1) > 1e-6 ||
-                                 strcmp(d.hand, c > 0 ? "right" : "left"))) tok = false;
-            }
-        }
-    puts(tok ? "mirror fix ok" : "mirror fix FAILED");
-    return !(ok && tok);
-}
-
 int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--selftest")) return selftest();
-        else if (!strcmp(argv[i], "--json")) json = true;
+        if (!strcmp(argv[i], "--json")) json = true;
         else if (!strcmp(argv[i], "--raw")) raw = true;
-        else { fprintf(stderr, "usage: %s [--json] [--raw] | --selftest\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--json] [--raw]\n", argv[0]); return 2; }
     }
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);

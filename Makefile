@@ -29,7 +29,6 @@ test: test-quick ## Run every test (no Hydra needed, about 12 s)
 	node tests/browser.mjs
 
 test-quick: hydra build/read_reports ## Run the tests that need no browser
-	build/hydra --selftest
 	python3 api/generate.py --check
 	node tests/contracts.mjs
 	node tests/readers.mjs

@@ -11,26 +11,18 @@ distance and left/right sensor order did not match this unit. Trust the values h
   - control: usage 1/5, 12-byte input, one 90-byte feature report
   - motion: usage 1/0, 52-byte input, about 250 reports a second
 - It starts as a gamepad. To stream motion, send a 90-byte feature report to the control
-  interface: byte 5 = `1`, 7 = `4`, 8 = `3`, 88 = `6` (XOR of the others). Byte 8 = `0` and
-  byte 88 = `5` returns to gamepad mode. It can take a few seconds to react.
+  interface. It can take a few seconds to react.
 - It may already be streaming when a program starts. Listen for 1 s before asking.
 - macOS lets several programs read it at once.
 
 ## Report
 
-Two 22-byte blocks at offsets 8 (sensor 0) and 30 (sensor 1), little-endian:
-
-| Offset | Type | Value |
-|---|---|---|
-| 0 | 3 × int16 | position in mm: x right, y toward the player, z **down** |
-| 6 | 4 × int16 | quaternion w x y z, 32768 = 1 |
-| 14 | uint8 | buttons: 01 bumper, 04 `1`, 08 `2`, 02 `3`, 10 `4`, 20 middle, 40 stick |
-| 15 | 2 × int16 | stick x, y |
-| 19 | uint8 | trigger, 0 to 255 |
+`api/hydra-usb/v1.toml` defines the bytes, the button bits, the start command and the measured
+constants. `api/README.md` shows them as tables. The device sends x right, y toward the player,
+z **down**.
 
 The readers output x right, y away, z up: negate y and z of both position and quaternion.
-Trigger, position and rotation are confirmed on the device. The button bits are from VRPN and
-not confirmed.
+Position, rotation, triggers, buttons and stick directions are all confirmed on the device.
 
 ## Mirrored positions
 

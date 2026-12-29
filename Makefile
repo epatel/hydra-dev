@@ -6,7 +6,7 @@ help: ## Show this list
 	@awk -F':.*## ' '/^[a-z_-]+:.*## /{printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 hydra: build/hydra ## Build the Mac reader
-build/hydra: mac/hydra.c
+build/hydra: mac/hydra.c mac/hydra_usb.h
 	$(CC_MAC)
 
 game: hydra ## Play the duck range
@@ -19,7 +19,10 @@ web: hydra-web.html ## Build the browser-only version (WebHID, also for Windows)
 hydra-web.html: web/build.py $(WEB)
 	python3 web/build.py
 
-build/read_reports: tests/read_reports.c mac/hydra.c
+api: ## Generate code and documentation from the definitions in api/
+	python3 api/generate.py
+
+build/read_reports: tests/read_reports.c mac/hydra.c mac/hydra_usb.h
 	$(CC_MAC)
 
 test: test-quick ## Run every test (no Hydra needed, about 12 s)
@@ -27,6 +30,8 @@ test: test-quick ## Run every test (no Hydra needed, about 12 s)
 
 test-quick: hydra build/read_reports ## Run the tests that need no browser
 	build/hydra --selftest
+	python3 api/generate.py --check
+	node tests/contracts.mjs
 	node tests/readers.mjs
 	node tests/aim.mjs
 	python3 web/build.py --check
@@ -39,4 +44,4 @@ tools: ## Show the installed agent tools
 tools_update: ## Update the agent tools, then show what changed
 	@$(AST); ast update && git diff --stat
 
-.PHONY: help hydra game view web test test-quick tools tools_update
+.PHONY: help hydra api game view web test test-quick tools tools_update

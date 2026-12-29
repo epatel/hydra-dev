@@ -42,6 +42,14 @@
       "tree": "1e60f5bf3ba0dfaf7dd81aad3a8c4386e17d4f54",
       "trigger": "adding, changing or updating a skill, command, script or card"
     },
+    "org:card/api-contracts": {
+      "commit": "8cd18eb36a0acf9b1459515288046ed130d73c5a",
+      "dest": "cards/api-contracts.md",
+      "hash": "sha256:4c83178f69e5e4ec0208b1ac1b9472b2b51dafca468b9e7a3c4d8d5be161c938",
+      "path": "cards/api-contracts.md",
+      "tree": "39b306d90f32c31248332d5a02d96f69e6cf43be",
+      "trigger": "defining, changing or versioning an API, protocol or file format that separately built programs share"
+    },
     "org:command/check-agent-docs": {
       "commit": "8cd18eb36a0acf9b1459515288046ed130d73c5a",
       "dest": ".claude/commands/check-agent-docs.md",

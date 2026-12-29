@@ -16,7 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { VID = 0x1532, PID = 0x0300, REPORT_LEN = 52, FEATURE_LEN = 90, MAX_IFACES = 16 };
+#include "hydra_usb.h" // report layout and calibration constants, generated from api/
+
+enum { MAX_IFACES = 16 };
 
 typedef struct {
     double pos[3];   // metres from the base; x right, y away from you, z up once calibrated
@@ -54,39 +56,26 @@ typedef struct {
 static Iface *ifaces[MAX_IFACES];
 static bool json, raw;
 
-static int16_t le16(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
-
 static Pad decode(const uint8_t *p) {
-    Pad o = {.hand = ""};
+    HydraBlock b = hydra_read_block(p);
+    Pad o = {.hand = "", .buttons = b.buttons, .trigger = b.trigger * HYDRA_TRIGGER_SCALE};
     // The device uses x right, y toward you, z down. Turn that into x right,
     // y away, z up, for the position here and the rotation below.
-    for (int i = 0; i < 3; i++) o.pos[i] = le16(p + 2 * i) * (i ? -0.001 : 0.001);
+    for (int i = 0; i < 3; i++) o.pos[i] = b.pos[i] * HYDRA_POS_SCALE * (i ? -1 : 1);
     double n = 0;
     for (int i = 0; i < 4; i++) {
-        o.quat[i] = le16(p + 6 + 2 * i) / 32768.0 * (i >= 2 ? -1 : 1);
+        o.quat[i] = b.quat[i] * HYDRA_QUAT_SCALE * (i >= 2 ? -1 : 1);
         n += o.quat[i] * o.quat[i];
     }
     n = sqrt(n);
     if (n > 0) for (int i = 0; i < 4; i++) o.quat[i] /= n;
-    o.buttons = p[14];
-    o.stick[0] = le16(p + 15) / 32768.0;
-    o.stick[1] = le16(p + 17) / 32768.0;
-    o.trigger = p[19] / 255.0;
+    for (int i = 0; i < 2; i++) o.stick[i] = b.stick[i] * HYDRA_STICK_SCALE;
     return o;
 }
 
 static double dist(const double *a, const double *b) {
     return sqrt((a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1]) + (a[2]-b[2])*(a[2]-b[2]));
 }
-
-enum { DOCK_REPORTS = 100 }; // about half a second
-// Where a controller sits in its dent on the base: 4 cm to either side, in
-// front of and below the centre. Measured on a real base.
-static const double DOCK[3] = {0.043, -0.060, -0.057}, DOCK_RADIUS = 0.07, DOCK_JITTER = 0.005;
-// What either sensor reports when its controller is level and points away. Seated
-// in the dents the two mirror each other, so the angle halfway between them has no
-// roll or yaw. Its nose-up pitch, about 24.5 degrees, is estimated from aiming.
-static const double LEVEL[4] = {-0.1026134, 0.9940394, -0.0250824, 0.0269618};
 
 static void track(Track *t, int side, Pad *p) {
     p->hand = "";
@@ -127,23 +116,20 @@ static void track(Track *t, int side, Pad *p) {
 }
 
 static void button_names(uint8_t b, char *out, size_t cap, const char *sep, const char *quote) {
-    static const struct { uint8_t bit; const char *name; } B[] = {
-        {0x01, "bumper"}, {0x04, "1"}, {0x08, "2"}, {0x02, "3"},
-        {0x10, "4"}, {0x20, "middle"}, {0x40, "stick"}};
     size_t used = 0;
     out[0] = 0;
-    for (size_t i = 0; i < sizeof B / sizeof *B; i++)
-        if (b & B[i].bit)
-            used += snprintf(out + used, cap - used, "%s%s%s%s", used ? sep : "", quote, B[i].name, quote);
+    for (size_t i = 0; i < sizeof HYDRA_BUTTONS / sizeof *HYDRA_BUTTONS; i++)
+        if (b & HYDRA_BUTTONS[i].bit)
+            used += snprintf(out + used, cap - used, "%s%s%s%s", used ? sep : "", quote, HYDRA_BUTTONS[i].name, quote);
 }
 
 static void print_pad(uint32_t loc, int side, const Pad *p) {
     char b[128];
     if (json) {
         button_names(p->buttons, b, sizeof b, ",", "\"");
-        printf("{\"base\":\"%08x\",\"sensor\":%d,\"pos\":[%.3f,%.3f,%.3f],\"quat\":[%.5f,%.5f,%.5f,%.5f],"
+        printf("{\"v\":%d,\"base\":\"%08x\",\"sensor\":%d,\"pos\":[%.3f,%.3f,%.3f],\"quat\":[%.5f,%.5f,%.5f,%.5f],"
                "\"stick\":[%.3f,%.3f],\"trigger\":%.3f,\"calibrated\":%s,\"hand\":\"%s\",\"buttons\":[%s]}\n",
-               loc, side, p->pos[0], p->pos[1], p->pos[2], p->quat[0], p->quat[1], p->quat[2], p->quat[3],
+               CONTROLLER_VERSION, loc, side, p->pos[0], p->pos[1], p->pos[2], p->quat[0], p->quat[1], p->quat[2], p->quat[3],
                p->stick[0], p->stick[1], p->trigger, p->calibrated ? "true" : "false", p->hand ? p->hand : "", b);
     } else {
         button_names(p->buttons, b, sizeof b, " ", "");
@@ -153,12 +139,9 @@ static void print_pad(uint32_t loc, int side, const Pad *p) {
     }
 }
 
-static IOReturn set_mode(Iface *f, uint8_t mode) { // 3 = motion streaming, 0 = gamepad
-    uint8_t r[FEATURE_LEN] = {0};
-    r[5] = 0x01;
-    r[7] = 0x04;
-    r[8] = mode;
-    r[88] = r[5] ^ r[7] ^ r[8]; // checksum
+static IOReturn set_mode(Iface *f, uint8_t mode) {
+    uint8_t r[HYDRA_COMMAND_LENGTH];
+    hydra_mode_command(r, mode);
     return IOHIDDeviceSetReport(f->dev, kIOHIDReportTypeFeature, 0, r, sizeof r);
 }
 
@@ -166,7 +149,7 @@ static void on_report(void *ctx, IOReturn res, void *sender, IOHIDReportType typ
                       uint32_t id, uint8_t *data, CFIndex len) {
     (void)sender; (void)type; (void)id;
     Iface *f = ctx;
-    if (res != kIOReturnSuccess || len != REPORT_LEN) return;
+    if (res != kIOReturnSuccess || len != HYDRA_REPORT_LENGTH) return;
     if (!f->streaming) {
         f->streaming = true;
         fprintf(stderr, "Base %08x is streaming motion data.\n", f->location);
@@ -179,7 +162,7 @@ static void on_report(void *ctx, IOReturn res, void *sender, IOHIDReportType typ
         printf("\033[%d;1H", 1 + row * 3);
     }
     for (int s = 0; s < 2; s++) {
-        Pad p = decode(data + 8 + 22 * s);
+        Pad p = decode(data + HYDRA_BLOCK_OFFSETS[s]);
         if (!raw) track(&f->track[s], s, &p);
         print_pad(f->location, s, &p);
     }
@@ -199,8 +182,8 @@ static void wake(CFRunLoopTimerRef t, void *ctx) {
         if (!f || base_streaming(f->location)) continue;
         // The control interface should be the one with a 90-byte feature report.
         // Try it alone first, then try every interface.
-        if (f->attempts++ == 0 && f->feature_size < FEATURE_LEN) continue;
-        IOReturn r = set_mode(f, 3);
+        if (f->attempts++ == 0 && f->feature_size < HYDRA_COMMAND_LENGTH) continue;
+        IOReturn r = set_mode(f, HYDRA_MODE_MOTION);
         if (r == kIOReturnSuccess) f->switched = true;
         fprintf(stderr, "Base %08x: motion mode request, attempt %d: %s (0x%08x)\n",
                 f->location, f->attempts, r ? "failed" : "sent", r);
@@ -301,7 +284,7 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_signal);
 
     IOHIDManagerRef m = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
-    int vid = VID, pid = PID;
+    int vid = HYDRA_VENDOR_ID, pid = HYDRA_PRODUCT_ID;
     CFMutableDictionaryRef q = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks,
                                                          &kCFTypeDictionaryValueCallBacks);
     CFNumberRef v = CFNumberCreate(NULL, kCFNumberIntType, &vid), p = CFNumberCreate(NULL, kCFNumberIntType, &pid);
@@ -320,7 +303,7 @@ int main(int argc, char **argv) {
     while (!quit) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.2, false);
 
     for (int i = 0; i < MAX_IFACES; i++)
-        if (ifaces[i] && ifaces[i]->switched) set_mode(ifaces[i], 0);
+        if (ifaces[i] && ifaces[i]->switched) set_mode(ifaces[i], HYDRA_MODE_GAMEPAD);
     fprintf(stderr, "\nBye.\n");
     return 0;
 }

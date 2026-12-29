@@ -1,0 +1,85 @@
+# The Razer Hydra's USB format, and the constants both readers need.
+# Source of truth: run `make api` after a change. Razer owns the format and it is
+# fixed in the hardware, so a v2 is only needed if another model turns up.
+# Learned from VRPN's vrpn_Tracker_RazerHydra.C (BSL-1.0) and measurements.
+
+[device]
+vendor_id = 0x1532
+product_id = 0x0300
+
+# Motion report: input report without an ID, little-endian.
+[report]
+length = 52
+block_offsets = [8, 30] # sensor 0, sensor 1
+
+# One controller. Offsets are from the start of its block.
+[[report.fields]]
+name = "pos"
+offset = 0
+type = "int16"
+count = 3
+scale = 0.001
+unit = "metres"
+doc = "x right, y toward the player, z down. May be mirrored through the base"
+
+[[report.fields]]
+name = "quat"
+offset = 6
+type = "int16"
+count = 4
+scale = 0.000030517578125 # 1 / 32768
+unit = "unit quaternion"
+doc = "w x y z, same axes as pos"
+
+[[report.fields]]
+name = "buttons"
+offset = 14
+type = "uint8"
+count = 1
+scale = 1
+unit = "bit mask"
+doc = "see Buttons"
+
+[[report.fields]]
+name = "stick"
+offset = 15
+type = "int16"
+count = 2
+scale = 0.000030517578125
+unit = "-1 to 1"
+doc = "x right, y away from the player"
+
+[[report.fields]]
+name = "trigger"
+offset = 19
+type = "uint8"
+count = 1
+scale = 0.00392156862745098 # 1 / 255
+unit = "0 to 1"
+doc = "1 is fully squeezed"
+
+# In the order they are reported. Confirmed on a device.
+[report.buttons]
+bumper = 0x01
+1 = 0x04
+2 = 0x08
+3 = 0x02
+4 = 0x10
+middle = 0x20
+stick = 0x40
+
+# Mode command: feature report 0 on the interface that has one.
+[command]
+length = 90
+bytes = { 5 = 0x01, 7 = 0x04 }
+mode_offset = 8
+checksum_offset = 88 # XOR of the bytes above and the mode
+modes = { gamepad = 0, motion = 3 }
+
+# Measured on one unit. Axes here: x right, y away from the player, z up.
+[calibration]
+dock = [0.043, -0.060, -0.057] # a controller in the right dent, metres. The left one mirrors x
+dock_radius = 0.07             # how far from there still counts, metres
+dock_jitter = 0.005            # how much it may move while resting, metres
+dock_reports = 100             # how many reports it must rest
+level = [-0.1026134, 0.9940394, -0.0250824, 0.0269618] # quat when level and pointing away

@@ -4,3 +4,8 @@ version = 1
 [org]
 repo = "epatel/ast-repo"
 set = "default"
+
+[tools]
+add = [
+    "org:card/api-contracts",
+]

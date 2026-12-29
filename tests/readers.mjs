@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { decode, motionCommand, Track } from '../web/hydra.js';
+import { decode, Track } from '../web/hydra.js';
+import { BLOCK_OFFSETS } from '../web/hydra_usb.js';
 import { multiply, random } from './player.js';
 
 const here = new URL('.', import.meta.url), LEN = 52, REPEAT = 8; // the recording keeps every 8th report
@@ -23,7 +24,7 @@ for (let i = 0, flip = 1; i < rough.length / LEN; i++) {
 function readJs(bytes) {
   const tracks = [new Track(), new Track()], out = [];
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  for (let o = 0; o < bytes.length; o += LEN) for (const s of [0, 1]) out.push(tracks[s].apply(decode(view, o + 8 + 22 * s)));
+  for (let o = 0; o < bytes.length; o += LEN) for (const s of [0, 1]) out.push(tracks[s].apply(decode(view, o + BLOCK_OFFSETS[s])));
   return out;
 }
 const results = {};
@@ -53,7 +54,4 @@ for (const [name, from, want] of [['nose up', 's3', '+x'], ['turn left', 's4', '
   const [w, x, y, z] = at(from).quat, turn = multiply(at(name).quat, [w, -x, -y, -z]);
   assert.equal(mainAxis(turn.slice(1).map(v => v * Math.sign(turn[0]))), want, name);
 }
-const command = motionCommand();
-assert.equal(command.length, 90);
-assert.deepEqual([command[5], command[7], command[8], command[88]], [1, 4, 3, 6]);
 console.log(`readers ok: C and JavaScript agree on ${results.real.length * 2} readings`);

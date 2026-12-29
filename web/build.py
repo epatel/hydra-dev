@@ -29,7 +29,10 @@ files = {
 }
 assert "three.core.min.js" not in files["three.module.min.js"]
 packed = json.dumps({k: base64.b64encode(v.encode()).decode() for k, v in files.items()})
-page = swap(read("shell.html"), "/*HYDRA*/", re.sub(r"^export ", "", read("hydra.js"), flags=re.M))
+# Both reader files go into the shell's one script, so drop their import and exports.
+reader = read("hydra_usb.js") + re.sub(r"^import .* from './hydra_usb.js';\n", "", read("hydra.js"), flags=re.M)
+assert "import " not in reader
+page = swap(read("shell.html"), "/*HYDRA*/", re.sub(r"^export ", "", reader, flags=re.M))
 page = swap(page, "/*FILES*/", packed)
 if "--check" in sys.argv:
     if OUT.read_text(encoding="utf-8") != page:

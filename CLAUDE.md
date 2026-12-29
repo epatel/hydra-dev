@@ -14,12 +14,13 @@ to work on Windows too. No frameworks except a committed copy of three.js, and n
   One test: `node tests/readers.mjs` after `make build/read_reports`
 - Live data as text: `make hydra`, then `build/hydra`, or `build/hydra --json` for programs
 
-`hydra-web.html` is generated. Change its sources in `web/` and run `make web`.
+Generated, do not edit: `hydra-web.html` (from `web/`, run `make web`), and `mac/hydra_usb.h`,
+`web/hydra_usb.js` and `api/README.md` (from the definitions in `api/`, run `make api` first).
 
 ## Cards
 
 - [hydra-hardware](cards/hydra-hardware.md) — anything about the device itself: USB, report bytes, axes, mirrored or flipped positions, the dents, wrong angles
-- [reader-pair](cards/reader-pair.md) — changing mac/hydra.c, web/hydra.js, a page, or how the browser version is built
+- [reader-pair](cards/reader-pair.md) — changing mac/hydra.c, web/hydra.js, a page, a data format or its version, or how the browser version is built
 - [aim-calibration](cards/aim-calibration.md) — crosshairs or shots land in the wrong place, or changing the five-target step
 
 When you commit a change that adds non-obvious logic, settles an architectural choice,

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LEVEL } from '../web/hydra.js';
+import { LEVEL } from '../web/hydra_usb.js';
 
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 if (!existsSync(chrome)) { console.log('browser test SKIPPED: Chrome not found, set CHROME'); process.exit(0); }

@@ -28,6 +28,10 @@ Two programs read the Hydra with the same logic, and one generated page carries 
     `api/generate.py`, which reads version 1 by name.
 - `api/vectors/v1.json` holds raw reports with the values they must give. The values were made by
   hand, not by either reader. Never regenerate them from a reader: then they prove nothing.
+- `api/tracking.md` describes calibration and the mirror fix for people who write their own reader.
+  Update it when `track` / `Track` changes. `api/vectors/make_tracking.py` makes the example
+  movements from known paths. Run it when a `[calibration]` constant changes.
+- `api/adding-a-language.md` has the steps for a new reader.
 - `node tests/contracts.mjs` runs both readers on the vectors, and fails on any field that the
   schema does not describe.
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { decode, Hydra } from '../web/hydra.js';
+import { decode, Hydra, Track } from '../web/hydra.js';
 import { BLOCK_OFFSETS, MODES, modeCommand } from '../web/hydra_usb.js';
 
 const file = name => new URL(`../${name}`, import.meta.url), load = name => JSON.parse(readFileSync(file(name)));
@@ -69,7 +69,21 @@ for (const { name, report, controllers } of vectors.reports) {
 }
 assert.equal(run('', '--command'), vectors.motion_command);
 assert.equal(Buffer.from(modeCommand(MODES.motion)).toString('hex'), vectors.motion_command);
+
+// Whole movements: calibration, mirror fix, angle and hand.
+const { movements } = load('api/vectors/tracking-v1.json');
+for (const { name, reports, expect } of movements) {
+  const c = lines(run(Buffer.from(reports.join(''), 'hex'))), tracks = [new Track(), new Track()];
+  const js = reports.flatMap(r => { const view = new DataView(Uint8Array.from(Buffer.from(r, 'hex')).buffer); return tracks.map((t, s) => t.apply(decode(view, BLOCK_OFFSETS[s]))); });
+  for (const { after_report: i, controllers } of expect) for (const want of controllers) for (const [reader, all] of [['C', c], ['JavaScript', js]]) {
+    const got = all[2 * i + want.sensor], where = `${reader}, ${name}, report ${i}, sensor ${want.sensor}`;
+    assert.deepEqual([got.calibrated, got.hand], [want.calibrated, want.hand], where);
+    want.pos.forEach((v, k) => assert.ok(Math.abs(got.pos[k] - v) < 6e-4, `${where} pos: ${got.pos}, expected ${want.pos}`));
+    const sign = got.quat.reduce((sum, v, k) => sum + v * want.quat[k], 0) < 0 ? -1 : 1;
+    want.quat.forEach((v, k) => assert.ok(Math.abs(sign * got.quat[k] - v) < 6e-4, `${where} quat: ${got.quat}, expected ${want.quat}`));
+  }
+}
 check(load('api/controller/example.json'), schema);
 const real = lines(run(readFileSync(file('tests/recording.bin'))));
 real.forEach(p => check(p, schema));
-console.log(`contracts ok: ${vectors.reports.length} example reports in C and JavaScript, ${real.length} recorded readings match the format`);
+console.log(`contracts ok: ${vectors.reports.length} example reports and ${movements.length} movements in C and JavaScript, ${real.length} recorded readings match the format`);

@@ -7,10 +7,10 @@
   "required": ["v", "base", "sensor", "pos", "quat", "stick", "trigger", "calibrated", "hand", "buttons"],
   "properties": {
     "v": { "const": 1, "description": "Version of this format. Stop if it is not one you know" },
-    "base": { "type": "string", "description": "Which base station. Stays the same while it is plugged in" },
+    "base": { "type": "string", "description": "Which base station. Any text that differs between bases and stays the same while one is plugged in. Do not compare it between readers" },
     "sensor": { "type": "integer", "enum": [0, 1], "description": "Which controller of that base" },
     "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Position x y z in metres. Until calibrated, it may be mirrored through the base" },
-    "quat": { "type": "array", "items": { "type": "number", "minimum": -1.001, "maximum": 1.001 }, "minItems": 4, "maxItems": 4, "description": "Rotation w x y z. Once calibrated, 1 0 0 0 is level and pointing away from the player. Before that, the raw angle of the sensor" },
+    "quat": { "type": "array", "items": { "type": "number", "minimum": -1.001, "maximum": 1.001 }, "minItems": 4, "maxItems": 4, "description": "Rotation w x y z. Once calibrated, 1 0 0 0 is level and pointing away from the player. Before that, the angle of the sensor itself, in the same axes" },
     "stick": { "type": "array", "items": { "type": "number", "minimum": -1, "maximum": 1 }, "minItems": 2, "maxItems": 2, "description": "Stick x y, -1 to 1. x right, y pushed away from the player" },
     "trigger": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 released, 1 fully squeezed" },
     "calibrated": { "type": "boolean", "description": "True once the controller has rested in a dent on the base" },

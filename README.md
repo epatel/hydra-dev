@@ -27,7 +27,8 @@ make view      # 3D view
 ```
 
 **Use it in your own programs:** `make hydra && build/hydra --json` prints live data. The format is
-versioned and described in [api/README.md](api/README.md).
+versioned and described in [api/README.md](api/README.md). To write a reader in another language, see
+[api/adding-a-language.md](api/adding-a-language.md).
 
 `make` lists all commands. `make test` runs the tests, which need Node 22 and Chrome but no Hydra.
 

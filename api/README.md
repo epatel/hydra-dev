@@ -18,10 +18,10 @@ One Hydra controller at one moment. Axes: x right, y away from the player, z up,
 | Field | Type | Meaning |
 |---|---|---|
 | `v` | always `1` | Version of this format. Stop if it is not one you know |
-| `base` | string | Which base station. Stays the same while it is plugged in |
+| `base` | string | Which base station. Any text that differs between bases and stays the same while one is plugged in. Do not compare it between readers |
 | `sensor` | `0` or `1` | Which controller of that base |
 | `pos` | 3 × number | Position x y z in metres. Until calibrated, it may be mirrored through the base |
-| `quat` | 4 × number | Rotation w x y z. Once calibrated, 1 0 0 0 is level and pointing away from the player. Before that, the raw angle of the sensor |
+| `quat` | 4 × number | Rotation w x y z. Once calibrated, 1 0 0 0 is level and pointing away from the player. Before that, the angle of the sensor itself, in the same axes |
 | `stick` | 2 × number | Stick x y, -1 to 1. x right, y pushed away from the player |
 | `trigger` | number | 0 released, 1 fully squeezed |
 | `calibrated` | boolean | True once the controller has rested in a dent on the base |
@@ -53,9 +53,16 @@ Buttons: `bumper` 0x01, `1` 0x04, `2` 0x08, `3` 0x02, `4` 0x10, `middle` 0x20, `
 
 To start motion data, send feature report 0 of 90 bytes, all zero except byte 5 = 1, byte 7 = 4, byte 8 = the mode, and byte 88 = all of those XORed. Modes: 0 gamepad, 3 motion.
 
+**The positions need more work before you can use them:** the device mixes up a point with its mirror image on the
+other side of the base. [tracking.md](tracking.md) explains how to calibrate and correct that.
+
 Definition: [hydra-usb/v1.toml](hydra-usb/v1.toml), with the measured calibration constants.
 
 ## Example messages
 
-[vectors/v1.json](vectors/v1.json) holds raw reports and the controller state each must give. The tests run
-both readers against them. Use them to check a reader of your own.
+Raw reports with the right answers. The tests run both readers against them.
+
+- [vectors/v1.json](vectors/v1.json): single reports, for decoding.
+- [vectors/tracking-v1.json](vectors/tracking-v1.json): whole movements, for calibration and the mirror fix.
+
+To write a reader in another language, follow [adding-a-language.md](adding-a-language.md).

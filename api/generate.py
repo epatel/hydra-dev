@@ -110,9 +110,13 @@ def readme():
             + ", ".join(f"byte {at} = {v}" for at, v in command["bytes"].items())
             + f", byte {command['mode_offset']} = the mode, and byte {command['checksum_offset']} = all of those XORed. Modes: "
             + ", ".join(f"{v} {k}" for k, v in command["modes"].items()) + ".", "",
+            "**The positions need more work before you can use them:** the device mixes up a point with its mirror image on the",
+            "other side of the base. [tracking.md](tracking.md) explains how to calibrate and correct that.", "",
             "Definition: [hydra-usb/v1.toml](hydra-usb/v1.toml), with the measured calibration constants.", "",
-            "## Example messages", "", "[vectors/v1.json](vectors/v1.json) holds raw reports and the controller state each must give. The tests run",
-            "both readers against them. Use them to check a reader of your own."]
+            "## Example messages", "", "Raw reports with the right answers. The tests run both readers against them.", "",
+            "- [vectors/v1.json](vectors/v1.json): single reports, for decoding.",
+            "- [vectors/tracking-v1.json](vectors/tracking-v1.json): whole movements, for calibration and the mirror fix.", "",
+            "To write a reader in another language, follow [adding-a-language.md](adding-a-language.md)."]
     return "\n".join(out) + "\n"
 
 

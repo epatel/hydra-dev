@@ -5,11 +5,12 @@ software, driver or SDK needed. Includes a 3D view and a duck shooting game.
 
 ## In the browser
 
-1. Download [`hydra-web.html`](hydra-web.html) and open it in desktop Chrome or Edge.
+1. Open **<https://epatel.github.io/hydra-dev/>** in desktop Chrome or Edge.
 2. Quit any Razer or Sixense software. Lay both controllers in the dents on the base.
 3. Click **Connect Hydra** and pick the Razer Hydra.
 
-It is one file, works offline, and talks to the device through WebHID, which Firefox and Safari
+To play offline, download [`hydra-web.html`](hydra-web.html) and open that instead. It is one file
+and talks to the device through WebHID, which Firefox and Safari
 do not have. Tested on a Mac. It should also work on Windows and Linux, but that is not confirmed.
 On Linux you will probably need a udev rule that gives you access to the device.
 

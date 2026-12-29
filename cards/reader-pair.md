@@ -45,5 +45,7 @@ Two programs read the Hydra with the same logic, and one generated page carries 
 
 - WebHID shows its device list only after a click, and headless Chrome cannot show it. The
   browser test replaces `navigator.hid` instead.
+- Pushing a changed `hydra-web.html` to `main` publishes it at https://epatel.github.io/hydra-dev/
+  (`.github/workflows/pages.yml`).
 - `hydra-web.html` needs `https` or a local file. Other `http` addresses have no WebHID.
 - `--raw` skips tracking in `hydra.c`. Every field of `Pad` must have a value after `decode`.

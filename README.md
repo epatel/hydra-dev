@@ -1,0 +1,44 @@
+# hydra-dev
+
+Brings the **Razer Hydra**, a magnetic motion controller from 2011, back to life. No Razer
+software, driver or SDK needed. Includes a 3D view and a duck shooting game.
+
+## In the browser
+
+1. Download [`hydra-web.html`](hydra-web.html) and open it in desktop Chrome or Edge.
+2. Quit any Razer or Sixense software. Lay both controllers in the dents on the base.
+3. Click **Connect Hydra** and pick the Razer Hydra.
+
+It is one file, works offline, and talks to the device through WebHID, which Firefox and Safari
+do not have. Tested on a Mac. It should also work on Windows and Linux, but that is not confirmed.
+On Linux you will probably need a udev rule that gives you access to the device.
+
+## On a Mac, without WebHID
+
+Needs the Xcode command line tools and Python 3.
+
+```sh
+make game      # duck range
+make view      # 3D view
+./hydra --json # live data for your own programs
+```
+
+`make` lists all commands. `make test` runs the tests, which need Node 22 and Chrome but no Hydra.
+
+## The duck range
+
+Aim both controllers at five targets and squeeze the triggers. Where the two rays cross tells the
+game where your screen is. Then you have 60 seconds. Press **C** to line up the aim again.
+
+## How it works
+
+The base station does the tracking. One 90-byte USB command makes it stream positions. The report
+format, axes and quirks are written down in [cards/hydra-hardware.md](cards/hydra-hardware.md).
+
+## Credits
+
+- The USB protocol was learned from the Razer Hydra driver in [VRPN](https://github.com/vrpn/vrpn)
+  by Rylie Pavlik (Boost Software License 1.0).
+- 3D graphics by [three.js](https://threejs.org) (MIT, see [three.LICENSE](three.LICENSE)).
+
+Not affiliated with Razer or Sixense.

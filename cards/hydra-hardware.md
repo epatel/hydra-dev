@@ -52,7 +52,7 @@ not confirmed.
 
 ## Not verified
 
-- The browser version has not been run with a real Hydra, and nothing has been run on Windows.
+- Windows. The browser version works with a real Hydra (tested by hand, December 2026).
 - Only one unit was measured. Another may have a slightly different `LEVEL`.
 
 To measure the axes again, run `python3 axistest.py` (needs numpy): it speaks instructions and

@@ -1,5 +1,8 @@
 # hydra-dev
 
+[![Made with Claude](https://img.shields.io/badge/made%20with-Claude-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Code health](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/epatel/hydra-dev/badges/aihealth.json)](https://github.com/epatel/ai-health)
+
 Brings the **Razer Hydra**, a magnetic motion controller from 2011, back to life. No Razer
 software, driver or SDK needed. Includes a 3D view and a duck shooting game.
 

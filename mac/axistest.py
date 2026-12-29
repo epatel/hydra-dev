@@ -67,7 +67,7 @@ def analyse(rows, holds):
 
 def main():
     rows, holds = [], {}
-    proc = subprocess.Popen([str(HERE / "hydra"), "--json", "--raw"], stdout=subprocess.PIPE, text=True)
+    proc = subprocess.Popen([str(HERE.parent / "build/hydra"), "--json", "--raw"], stdout=subprocess.PIPE, text=True)
 
     def read():
         for line in proc.stdout:

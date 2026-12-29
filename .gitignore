@@ -1,9 +1,8 @@
 # Built by make
-/hydra
 /build/
 
 # Raw recording from axistest.py (a trimmed copy is in tests/)
-/axistest.jsonl
+/mac/axistest.jsonl
 
 __pycache__/
 .DS_Store

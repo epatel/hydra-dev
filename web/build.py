@@ -7,6 +7,7 @@ import base64, json, re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+OUT = HERE.parent / "hydra-web.html"
 
 
 def swap(text, old, new):
@@ -23,17 +24,17 @@ files = {
     "game.html": swap(read("game.html"), "from '/aim.js'", "from 'aim'"),
     "view.html": re.sub(r'<script type="importmap">.*?</script>\n', "", read("view.html")),
     "aim.js": read("aim.js"),
-    "three.module.min.js": read("three.module.min.js").replace('"./three.core.min.js"', '"three-core"'),
-    "three.core.min.js": read("three.core.min.js"),
+    "three.module.min.js": read("vendor/three.module.min.js").replace('"./three.core.min.js"', '"three-core"'),
+    "three.core.min.js": read("vendor/three.core.min.js"),
 }
 assert "three.core.min.js" not in files["three.module.min.js"]
 packed = json.dumps({k: base64.b64encode(v.encode()).decode() for k, v in files.items()})
-page = swap(read("web.html"), "/*HYDRA*/", re.sub(r"^export ", "", read("hydra.js"), flags=re.M))
+page = swap(read("shell.html"), "/*HYDRA*/", re.sub(r"^export ", "", read("hydra.js"), flags=re.M))
 page = swap(page, "/*FILES*/", packed)
 if "--check" in sys.argv:
-    if read("hydra-web.html") != page:
+    if OUT.read_text(encoding="utf-8") != page:
         raise SystemExit("hydra-web.html is out of date: run make web")
     print("hydra-web.html is up to date")
     raise SystemExit
-(HERE / "hydra-web.html").write_text(page, encoding="utf-8")
+OUT.write_text(page, encoding="utf-8")
 print(f"hydra-web.html, {len(page) // 1024} KB")

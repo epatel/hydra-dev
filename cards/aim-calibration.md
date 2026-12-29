@@ -1,6 +1,6 @@
 # aim-calibration
 
-How the duck range works out where on the screen a controller points (`aim.js`, `game.html`).
+How the duck range works out where on the screen a controller points (`web/aim.js`, `web/game.html`).
 
 ## Trigger
 

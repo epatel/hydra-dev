@@ -55,5 +55,5 @@ not confirmed.
 - Windows. The browser version works with a real Hydra (tested by hand, December 2026).
 - Only one unit was measured. Another may have a slightly different `LEVEL`.
 
-To measure the axes again, run `python3 axistest.py` (needs numpy): it speaks instructions and
+To measure the axes again, run `make hydra && python3 mac/axistest.py` (needs numpy): it speaks instructions and
 prints which axis each movement changed.

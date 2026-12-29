@@ -1,6 +1,6 @@
 // Five targets with each hand must locate the screen for many simulated players.
 import assert from 'node:assert/strict';
-import { aimAt, calibrate } from '../aim.js';
+import { aimAt, calibrate } from '../web/aim.js';
 import { makeWorld, poseAt, random } from './player.js';
 
 const TARGETS = [[0.08, 0.1], [0.92, 0.1], [0.92, 0.9], [0.08, 0.9], [0.5, 0.5]], ASPECT = 0.6;

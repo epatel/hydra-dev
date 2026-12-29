@@ -1,5 +1,5 @@
 // Razer Hydra reader for browsers with WebHID (desktop Chrome, Edge).
-// Same decoding, calibration and mirror fix as hydra.c: change both together.
+// Same decoding, calibration and mirror fix as mac/hydra.c: change both together.
 // Protocol facts from VRPN's vrpn_Tracker_RazerHydra.C (Rylie Pavlik, BSL-1.0).
 
 const FILTER = { vendorId: 0x1532, productId: 0x0300 }, REPORT_LEN = 52;

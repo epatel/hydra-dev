@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { decode, motionCommand, Track } from '../hydra.js';
+import { decode, motionCommand, Track } from '../web/hydra.js';
 import { multiply, random } from './player.js';
 
 const here = new URL('.', import.meta.url), LEN = 52, REPEAT = 8; // the recording keeps every 8th report

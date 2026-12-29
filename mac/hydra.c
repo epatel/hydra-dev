@@ -3,10 +3,10 @@
 //
 // Protocol facts from VRPN's vrpn_Tracker_RazerHydra.C (Rylie Pavlik, BSL-1.0).
 //
-//   ./hydra             live view
-//   ./hydra --json      one JSON object per controller per report, on stdout
-//   ./hydra --raw       skip calibration and the mirror fix (also with --json)
-//   ./hydra --selftest  check the decoder, no hardware needed
+//   build/hydra             live view
+//   build/hydra --json      one JSON object per controller per report, on stdout
+//   build/hydra --raw       skip calibration and the mirror fix (also with --json)
+//   build/hydra --selftest  check the decoder, no hardware needed
 #include <IOKit/hid/IOHIDManager.h>
 #include <math.h>
 #include <signal.h>

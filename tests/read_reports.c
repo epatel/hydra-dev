@@ -1,6 +1,6 @@
 // Runs raw 52-byte reports from stdin through hydra.c's decoder and tracker.
 #define main hydra_main
-#include "../hydra.c"
+#include "../mac/hydra.c"
 #undef main
 
 int main(void) {

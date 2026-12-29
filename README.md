@@ -20,7 +20,7 @@ Needs the Xcode command line tools and Python 3.
 ```sh
 make game      # duck range
 make view      # 3D view
-./hydra --json # live data for your own programs
+make hydra && build/hydra --json   # live data for your own programs
 ```
 
 `make` lists all commands. `make test` runs the tests, which need Node 22 and Chrome but no Hydra.
@@ -35,10 +35,24 @@ game where your screen is. Then you have 60 seconds. Press **C** to line up the 
 The base station does the tracking. One 90-byte USB command makes it stream positions. The report
 format, axes and quirks are written down in [cards/hydra-hardware.md](cards/hydra-hardware.md).
 
+## Files
+
+| Path | What it is |
+|---|---|
+| `hydra-web.html` | The browser version, built by `make web`. Do not edit |
+| `web/` | Game, 3D view, browser reader and the script that packs them |
+| `mac/` | Mac reader in C, the local server and the spoken axis test |
+| `tests/` | Tests, with a recording of real movement |
+| `cards/`, `CLAUDE.md`, `.claude/`, `ast.*` | Notes and tools for coding agents |
+
 ## Credits
 
 - The USB protocol was learned from the Razer Hydra driver in [VRPN](https://github.com/vrpn/vrpn)
   by Rylie Pavlik (Boost Software License 1.0).
-- 3D graphics by [three.js](https://threejs.org) (MIT, see [three.LICENSE](three.LICENSE)).
+- 3D graphics by [three.js](https://threejs.org) (MIT, see [its licence](web/vendor/three.LICENSE)).
+
+## Licence
+
+[MIT](LICENSE).
 
 Not affiliated with Razer or Sixense.

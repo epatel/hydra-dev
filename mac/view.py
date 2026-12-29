@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """3D view of the Razer Hydra in a browser. Only this computer can reach it.
 
-  python3 view.py                 read the Hydra through ./hydra --json
-  python3 view.py --game          open the duck range instead of the 3D view
-  python3 view.py --replay FILE   loop a recording made with ./hydra --json
+  python3 mac/view.py                 read the Hydra through build/hydra --json
+  python3 mac/view.py --game          open the duck range instead of the 3D view
+  python3 mac/view.py --replay FILE   loop a recording made with build/hydra --json
 """
 import argparse, json, subprocess, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
 FILES = {"/": ("view.html", "text/html; charset=utf-8"),
          "/game": ("game.html", "text/html; charset=utf-8"),
          "/aim.js": ("aim.js", "text/javascript"),
-         "/three.module.min.js": ("three.module.min.js", "text/javascript"),
-         "/three.core.min.js": ("three.core.min.js", "text/javascript")}
+         "/three.module.min.js": ("vendor/three.module.min.js", "text/javascript"),
+         "/three.core.min.js": ("vendor/three.core.min.js", "text/javascript")}
 latest = {}  # (base, sensor) -> (time received, JSON line)
 
 
@@ -45,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in FILES:
             return self.send_error(404)
         name, kind = FILES[self.path]
-        body = (HERE / name).read_bytes()
+        body = (WEB / name).read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -86,7 +87,7 @@ def main():
     if a.replay:
         threading.Thread(target=replay, args=(a.replay,), daemon=True).start()
     else:
-        proc = subprocess.Popen([str(HERE / "hydra"), "--json"], stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen([str(ROOT / "build/hydra"), "--json"], stdout=subprocess.PIPE, text=True)
         threading.Thread(target=read_device, args=(proc,), daemon=True).start()
     url = f"http://127.0.0.1:{a.port}/" + ("game" if a.game else "")
     print(f"Open: {url}  (Ctrl-C to quit)", flush=True)

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Hydra</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: #14213d; color: #fff4dc; font: 16px/1.5 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #0d1730; }
+  #status { margin-left: auto; color: #a9b4cc; }
+  button { font: inherit; color: inherit; background: #26365e; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  button:hover { background: #34487b; }
+  button:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+  button[aria-pressed=true], #connect { background: #d62839; }
+  main { flex: 1; position: relative; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #start { position: absolute; inset: 0; overflow: auto; background: #14213d; padding: 8vh 24px 24px; }
+  #start > div { max-width: 560px; margin: auto; }
+  h1 { font: bold 48px Rockwell, Georgia, serif; margin: 0 0 12px; }
+  #connect { font-size: 20px; padding: 12px 24px; margin: 12px 12px 12px 0; }
+  #problem { color: #ffd23f; }
+  pre { white-space: pre-wrap; color: #a9b4cc; }
+  [hidden] { display: none !important; }
+</style>
+<header>
+  <button data-page="game.html">Duck range</button>
+  <button data-page="view.html">3D view</button>
+  <span id="status" role="status">Not connected</span>
+  <button id="show">Connection</button>
+</header>
+<main>
+  <iframe allow="fullscreen; autoplay" title="Hydra page"></iframe>
+  <div id="start"><div>
+    <h1>Razer Hydra</h1>
+    <p>Plug in the base station and rest the controllers in the two dents on it, either way round.
+       Then press Connect and pick “Razer Hydra” from the list.</p>
+    <p id="problem" hidden></p>
+    <button id="connect">Connect Hydra</button><button id="close">Continue without it</button>
+    <details><summary>Connection details</summary><pre id="log"></pre></details>
+  </div></div>
+</main>
+<script type="module">
+/*HYDRA*/
+const FILES = /*FILES*/;
+const $ = id => document.getElementById(id), frame = document.querySelector('iframe');
+const read = name => new TextDecoder().decode(Uint8Array.from(atob(FILES[name]), c => c.charCodeAt(0)));
+const module = name => 'data:text/javascript;base64,' + FILES[name];
+
+// The pages expect view.py's event stream. Give them one fed from this page.
+const FEED = `<script>window.EventSource = class { constructor() {
+  addEventListener('message', e => { if (e.source === parent && e.data?.hydra) this.onmessage?.({ data: e.data.hydra }); }); } };<\/script>`;
+function open(name) {
+  const imports = name === 'game.html' ? { aim: module('aim.js') } : { three: module('three.module.min.js'), 'three-core': module('three.core.min.js') };
+  frame.srcdoc = read(name).replace('<meta charset="utf-8">', m =>
+    `${m}${FEED}<script type="importmap">${JSON.stringify({ imports })}<\/script>`);
+  document.querySelectorAll('[data-page]').forEach(b => b.setAttribute('aria-pressed', b.dataset.page === name));
+}
+document.querySelectorAll('[data-page]').forEach(b => { b.onclick = () => { open(b.dataset.page); $('start').hidden = true; }; });
+$('show').onclick = () => { $('start').hidden = !$('start').hidden; };
+$('close').onclick = () => { $('start').hidden = true; };
+
+const log = text => { $('log').textContent += `${new Date().toLocaleTimeString()}  ${text}\n`; };
+function problem(text) { $('problem').textContent = text; $('problem').hidden = !text; }
+let live = false, waiting;
+function onPads(list) {
+  frame.contentWindow?.postMessage({ hydra: JSON.stringify(list) }, '*');
+  if (live === list.length > 0) return;
+  live = list.length > 0;
+  clearTimeout(waiting);
+  $('status').textContent = live ? 'Hydra connected' : 'No motion data';
+  if (live) { problem(''); $('start').hidden = true; }
+}
+function expectData() {
+  $('status').textContent = 'Waking the Hydra…';
+  clearTimeout(waiting);
+  waiting = setTimeout(() => {
+    problem('The Hydra is not sending motion data. Quit any Razer or Sixense software, unplug the base, plug it back in and try again. The details below say what happened.');
+    $('start').hidden = false;
+  }, 15000);
+}
+open('game.html');
+if (!navigator.hid) {
+  $('connect').disabled = true;
+  problem('This browser cannot talk to USB devices like the Hydra. Open this page in Chrome or Edge on a computer.');
+} else {
+  log(navigator.userAgent);
+  const hydra = new Hydra(onPads, log);
+  $('connect').onclick = async () => {
+    problem('');
+    try {
+      if (await hydra.ask()) { if (!live) expectData(); }
+      else problem('No Hydra was opened. If it was missing from the list, check the USB cable. If you picked it, see the details below.');
+    } catch (e) { log(e.message); problem(`Could not connect: ${e.message}`); }
+  };
+  hydra.resume().then(found => { if (found && !live) expectData(); });
+}
+</script>
+</html>

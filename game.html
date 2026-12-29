@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Hydra duck range</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #14213d; }
+  canvas { display: block; cursor: crosshair; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { aimAt, calibrate, fromReader } from '/aim.js';
+
+const canvas = document.getElementById('c'), g = canvas.getContext('2d');
+const COLORS = { left: '#5aa9ff', right: '#ff9f5a', mouse: '#ffffff' };
+const TARGETS = [[0.08, 0.1], [0.92, 0.1], [0.92, 0.9], [0.08, 0.9], [0.5, 0.5]];
+const ROUND = 60, SAVE = 'hydra-duck-range';
+let W, H, U; // width, height, and a unit of 1/900 of the height
+function resize() {
+  const d = devicePixelRatio;
+  W = innerWidth; H = innerHeight; U = H / 900;
+  canvas.width = W * d; canvas.height = H * d;
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  g.setTransform(d, 0, 0, d, 0, 0);
+}
+
+// ---------- state ----------
+const state = { screen: 'title', pads: {}, connected: false, cal: null, shots: [], target: 0,
+                ducks: [], effects: [], score: {}, streak: {}, left: 0, best: 0, over: 0 };
+state.place = place;
+window.gallery = state; // for the console and tests/browser.mjs
+const saved = JSON.parse(localStorage.getItem(SAVE) ?? '{}');
+state.best = saved.best ?? 0;
+const save = () => localStorage.setItem(SAVE, JSON.stringify({ best: state.best, ref: 2, cal: state.cal, w: W, h: H }));
+
+function afterTitle() {
+  // The saved aim only fits the same window size and angle reference (ref). C redoes it.
+  if (saved.ref === 2 && saved.cal && saved.w === W && saved.h === H) { state.cal = saved.cal; state.screen = 'ready'; }
+  else startCalibration();
+}
+function startCalibration() { Object.assign(state, { screen: 'calibrate', shots: [], target: 0, cal: null }); }
+
+const ROWS = [ // back to front
+  { y: 0.44, size: 62, speed: 200, points: 30 },
+  { y: 0.61, size: 82, speed: -150, points: 20 },
+  { y: 0.80, size: 106, speed: 105, points: 10 }];
+function startRound() {
+  state.ducks = [];
+  ROWS.forEach((row, r) => {
+    const n = Math.max(3, Math.round(W / (row.size * U * 3.6)));
+    for (let i = 0; i < n; i++) state.ducks.push({ r, slot: i / n, down: 0, gold: false });
+  });
+  Object.assign(state, { screen: 'play', left: ROUND, score: {}, streak: {}, effects: [], clock: 0 });
+}
+function place(d) {
+  const row = ROWS[d.r], size = row.size * U, span = W + size * 3;
+  const x = (((d.slot * span + row.speed * U * state.clock) % span) + span) % span - size * 1.5;
+  return { x, y: H * row.y - size * 0.45 + Math.sin(state.clock * 2.2 + d.slot * 20) * size * 0.07, size, dir: Math.sign(row.speed) };
+}
+
+// ---------- sound ----------
+let audio;
+function tone(freq, time, type = 'sine', vol = 0.2, to = freq) {
+  if (!audio) return;
+  const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + time);
+  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.001, t + time);
+  o.connect(v).connect(audio.destination); o.start(t); o.stop(t + time);
+}
+const sfx = {
+  shot: () => tone(320, 0.09, 'square', 0.12, 60),
+  hit: () => { tone(1320, 0.35); tone(1980, 0.25, 'sine', 0.1); },
+  gold: () => [1047, 1319, 1568, 2093].forEach((f, i) => setTimeout(tone, i * 70, f, 0.3)),
+  mark: () => tone(880, 0.12),
+};
+
+// ---------- shooting ----------
+function shoot(hand, x, y, pose) {
+  if (state.screen === 'calibrate') {
+    if (!pose || state.shots.some(s => s.hand === hand && s.target === state.target)) return;
+    state.shots.push({ hand, pose, at: TARGETS[state.target], target: state.target });
+    sfx.mark();
+    if (state.shots.filter(s => s.target === state.target).length < 2) return;
+    if (++state.target < TARGETS.length) return;
+    state.cal = calibrate(state.shots, H / W);
+    state.screen = 'ready';
+    save();
+    return;
+  }
+  if (x == null) return;
+  sfx.shot();
+  state.effects.push({ x, y, hand, age: 0 });
+  if (state.screen === 'ready' || (state.screen === 'over' && state.over > 1.5)) {
+    if (Math.hypot(x - W / 2, y - H * 0.62) < 120 * U) startRound();
+  } else if (state.screen === 'play') {
+    for (const d of [...state.ducks].reverse()) { // front rows first
+      if (d.down > 0) continue;
+      const p = place(d), s = p.size;
+      const body = Math.hypot((x - p.x) / (s * 0.62), (y - p.y) / (s * 0.42)) < 1;
+      const head = Math.hypot(x - p.x - p.dir * s * 0.4, y - p.y + s * 0.5) < s * 0.32;
+      if (!body && !head) continue;
+      state.streak[hand] = (state.streak[hand] ?? 0) + 1;
+      const times = Math.min(4, 1 + Math.floor(state.streak[hand] / 5));
+      const points = ROWS[d.r].points * (d.gold ? 5 : 1) * times;
+      state.score[hand] = (state.score[hand] ?? 0) + points;
+      state.effects.push({ x: p.x, y: p.y - s * 0.8, text: `+${points}`, hand, age: 0 });
+      d.gold ? sfx.gold() : sfx.hit();
+      d.down = 2.5;
+      return;
+    }
+    state.streak[hand] = 0;
+  }
+}
+
+function average(list) { // poses close together in time
+  const pos = [0, 0, 0], quat = [0, 0, 0, 0], ref = list[0].quat;
+  for (const p of list) {
+    const s = p.quat.reduce((a, v, i) => a + v * ref[i], 0) < 0 ? -1 : 1;
+    p.pos.forEach((v, i) => { pos[i] += v / list.length; });
+    p.quat.forEach((v, i) => { quat[i] += s * v; });
+  }
+  const n = Math.hypot(...quat);
+  return { pos, quat: quat.map(v => v / n) };
+}
+
+function onPads(list) {
+  state.connected = list.length > 0;
+  const now = performance.now(), seen = {};
+  for (const raw of list) {
+    if (!raw.calibrated || seen[raw.hand]) continue;
+    seen[raw.hand] = true;
+    const pad = state.pads[raw.hand] ??= { history: [], pressed: raw.trigger > 0.3 };
+    pad.history.push({ t: now, ...fromReader(raw) });
+    while (now - pad.history[0].t > 200) pad.history.shift();
+    if (state.cal) {
+      const a = aimAt(state.cal, raw.hand, average(pad.history.filter(p => now - p.t < 50)));
+      pad.aim = a && [a[0] * W, a[1] * H];
+    }
+    if (pad.pressed) pad.pressed = raw.trigger > 0.3;
+    else if (raw.trigger > 0.5) {
+      pad.pressed = true;
+      // Squeezing jerks the hand, so use the aim from just before the squeeze.
+      const before = pad.history.filter(p => now - p.t > 40 && now - p.t < 130);
+      const pose = average(before.length ? before : pad.history);
+      const a = state.cal && aimAt(state.cal, raw.hand, pose);
+      shoot(raw.hand, a ? a[0] * W : null, a ? a[1] * H : null, pose);
+    }
+  }
+  for (const hand in state.pads) if (!seen[hand]) delete state.pads[hand];
+}
+const events = new EventSource('/events');
+events.onmessage = e => onPads(JSON.parse(e.data));
+events.onerror = () => onPads([]);
+
+canvas.addEventListener('pointerdown', async e => {
+  if (state.screen !== 'title') return shoot('mouse', e.clientX, e.clientY);
+  state.screen = 'starting';
+  audio = new AudioContext();
+  try { await document.documentElement.requestFullscreen(); await new Promise(r => setTimeout(r, 700)); } catch {}
+  resize();
+  afterTitle();
+});
+addEventListener('keydown', e => {
+  if (['title', 'starting'].includes(state.screen)) return;
+  if (e.key === 'c') startCalibration();
+  if (e.key === 'm' && state.screen === 'calibrate') state.screen = 'ready';
+});
+addEventListener('resize', () => {
+  const changed = innerWidth !== W || innerHeight !== H;
+  resize();
+  if (changed && state.cal) startCalibration();
+});
+
+// ---------- drawing ----------
+function text(s, x, y, size, color = '#fff4dc', align = 'center') {
+  g.font = `bold ${size * U}px Rockwell, "American Typewriter", Georgia, serif`;
+  g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color;
+  g.fillText(s, x, y);
+}
+function disc(x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function bullseye(x, y, r) { ['#d62839', '#fff4dc', '#d62839', '#fff4dc', '#14213d'].forEach((c, i) => disc(x, y, r * (1 - i * 0.22), c)); }
+
+function drawDuck(d) {
+  const p = place(d), s = p.size;
+  const fall = d.down > 0 ? Math.min(1, Math.min(2.5 - d.down, d.down) / 0.25) : 0; // drop, wait, pop up
+  if (fall === 1) return;
+  g.save();
+  g.translate(p.x, p.y + fall * s * 1.3);
+  g.scale(p.dir, 1);
+  const main = d.gold ? '#ffd23f' : ['#e9edf2', '#8ecae6', '#ffb703'][d.r], dark = d.gold ? '#d99a00' : ['#b8c2cf', '#4a9cc0', '#d98a00'][d.r];
+  g.fillStyle = main;
+  g.beginPath(); g.moveTo(-s * 0.5, 0); g.lineTo(-s * 0.78, -s * 0.34); g.lineTo(-s * 0.2, -s * 0.2); g.fill();
+  g.beginPath(); g.ellipse(0, 0, s * 0.62, s * 0.4, 0, 0, 7); g.fill();
+  g.fillStyle = '#f3722c';
+  g.beginPath(); g.moveTo(s * 0.62, -s * 0.6); g.lineTo(s * 0.98, -s * 0.46); g.lineTo(s * 0.6, -s * 0.38); g.fill();
+  disc(s * 0.4, -s * 0.5, s * 0.29, main);
+  g.fillStyle = dark;
+  g.beginPath(); g.ellipse(-s * 0.1, -s * 0.02, s * 0.32, s * 0.18, -0.2, 0, 7); g.fill();
+  disc(s * 0.48, -s * 0.56, s * 0.055, '#14213d');
+  g.restore();
+}
+function drawWave(r, time) {
+  const row = ROWS[r], y = H * row.y, size = row.size * U;
+  g.fillStyle = ['#1d6fa3', '#17598a', '#114470'][r];
+  g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, y - Math.abs(Math.sin(x / (size * 0.9) + time * Math.sign(row.speed) * -0.6)) * size * 0.22);
+  g.lineTo(W, H); g.fill();
+}
+function drawBooth() {
+  const n = 14, w = W / n, h = 74 * U;
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = i % 2 ? '#fff4dc' : '#d62839';
+    g.fillRect(i * w, 0, w + 1, h);
+    g.beginPath(); g.arc((i + 0.5) * w, h, w / 2, 0, Math.PI); g.fill();
+  }
+}
+function drawStart(label) {
+  bullseye(W / 2, H * 0.62, 120 * U);
+  text(label, W / 2, H * 0.62 + 155 * U, 34);
+}
+const total = () => Object.values(state.score).reduce((a, b) => a + b, 0);
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000), time = now / 1000;
+  last = now;
+  g.fillStyle = '#14213d'; g.fillRect(0, 0, W, H);
+  const missing = ['left', 'right'].filter(h => !state.pads[h]);
+
+  if (state.screen === 'play') {
+    state.clock += dt;
+    state.left -= dt;
+    for (const d of state.ducks) if (d.down > 0 && (d.down -= dt) <= 0) d.gold = Math.random() < 0.12;
+    ROWS.forEach((_, r) => { state.ducks.filter(d => d.r === r).forEach(drawDuck); drawWave(r, time); });
+    drawBooth();
+    text(`${total()}`, W / 2, 170 * U, 64);
+    text(`${Math.ceil(Math.max(0, state.left))}`, W / 2, 226 * U, 34, state.left < 10 ? '#ff6b6b' : '#fff4dc');
+    [['left', 40 * U, 'left'], ['right', W - 40 * U, 'right']].forEach(([h, x, align]) => {
+      text(`${h === 'left' ? 'L' : 'R'}  ${state.score[h] ?? 0}`, x, 170 * U, 40, COLORS[h], align);
+      const times = Math.min(4, 1 + Math.floor((state.streak[h] ?? 0) / 5));
+      if (times > 1) text(`streak x${times}`, x, 212 * U, 26, COLORS[h], align);
+    });
+    if (state.left <= 0) {
+      state.record = total() > state.best;
+      state.best = Math.max(state.best, total());
+      save();
+      Object.assign(state, { screen: 'over', over: 0 });
+    }
+  } else {
+    if (state.screen !== 'calibrate') { [0, 1, 2].forEach(r => drawWave(r, time)); drawBooth(); }
+    if (state.screen === 'title' || state.screen === 'starting') {
+      text('Duck Range', W / 2, H * 0.27, 96);
+      text('Click to open the booth', W / 2, H * 0.4, 38);
+    } else if (state.screen === 'calibrate') {
+      const [fx, fy] = TARGETS[state.target], x = fx * W, y = fy * H;
+      bullseye(x, y, 44 * U);
+      const ty = state.target === 4 ? H * 0.24 : H * 0.42;
+      text(`Target ${state.target + 1} of ${TARGETS.length}`, W / 2, ty, 44);
+      if (missing.length) text('Rest both controllers in the dents on the base until L and R are found', W / 2, ty + 60 * U, 32, '#ffd23f');
+      else text('Aim both controllers at the target and squeeze both triggers', W / 2, ty + 60 * U, 32);
+      text('Stay where you will play. C starts over, M plays with the mouse.', W / 2, ty + 108 * U, 24, '#a9b4cc');
+      ['left', 'right'].forEach((h, i) => {
+        const done = state.shots.some(s => s.hand === h && s.target === state.target);
+        const cx = W / 2 + (i ? 60 : -60) * U, cy = ty + 180 * U;
+        g.globalAlpha = state.pads[h] ? 1 : 0.25;
+        g.strokeStyle = COLORS[h]; g.lineWidth = 4 * U;
+        g.beginPath(); g.arc(cx, cy, 34 * U, 0, 7); g.stroke();
+        if (done) disc(cx, cy, 34 * U, COLORS[h]);
+        text(h === 'left' ? 'L' : 'R', cx, cy + 2 * U, 36, done ? '#14213d' : COLORS[h]);
+        g.globalAlpha = 1;
+      });
+    } else if (state.screen === 'ready') {
+      text('Shoot the target to start', W / 2, H * 0.24, 60);
+      if (state.cal) {
+        const off = state.cal.error * 100;
+        text(off > 4 ? `The aim did not line up well (off by ${off.toFixed(0)}% of the screen). Press C to redo it.`
+                     : 'Crosshairs off? Press C to line them up again.', W / 2, H * 0.33, 28, off > 4 ? '#ffd23f' : '#fff4dc');
+        if (missing.length) text('Rest both controllers in the dents on the base until L and R are found', W / 2, H * 0.39, 28, '#ffd23f');
+      }
+      drawStart('START');
+    } else if (state.screen === 'over') {
+      state.over += dt;
+      text(`${total()} points`, W / 2, H * 0.23, 84);
+      text(state.record ? 'New best!' : `Best ${state.best}`, W / 2, H * 0.32, 38, '#ffd23f');
+      text(`L ${state.score.left ?? 0}`, W / 2 - 110 * U, H * 0.39, 34, COLORS.left);
+      text(`R ${state.score.right ?? 0}`, W / 2 + 110 * U, H * 0.39, 34, COLORS.right);
+      if (state.over > 1.5) drawStart('PLAY AGAIN');
+    }
+  }
+
+  state.effects = state.effects.filter(e => (e.age += dt) < 0.8);
+  for (const e of state.effects) {
+    g.globalAlpha = 1 - e.age / 0.8;
+    if (e.text) text(e.text, e.x, e.y - e.age * 70 * U, 42, COLORS[e.hand]);
+    else { g.strokeStyle = COLORS[e.hand]; g.lineWidth = 4 * U; g.beginPath(); g.arc(e.x, e.y, (8 + e.age * 60) * U, 0, 7); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  if (state.cal) for (const [hand, pad] of Object.entries(state.pads)) {
+    if (!pad.aim) continue;
+    const [x, y] = pad.aim, r = 22 * U;
+    for (const [color, width] of [['#14213d', 8], [COLORS[hand], 4]]) {
+      g.strokeStyle = color; g.lineWidth = width * U;
+      g.beginPath(); g.arc(x, y, r, 0, 7);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + a * r * 0.5, y + b * r * 0.5); g.lineTo(x + a * r * 1.5, y + b * r * 1.5); }
+      g.stroke();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+resize();
+requestAnimationFrame(frame);
+</script>
+</html>

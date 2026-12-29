@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Hydra 3D view</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #101512; color: #dfe8e1; font: 14px/1.5 ui-monospace, Menlo, monospace; }
+  canvas { display: block; }
+  #pads { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .pad { background: #18201bee; border-top: 3px solid var(--c); padding: 10px 14px; width: 250px; }
+  .pad b { color: var(--c); }
+  .pad pre { margin: 4px 0 0; font: inherit; }
+  .warn { color: #ffd166; }
+  #status { position: fixed; top: 16px; left: 16px; }
+</style>
+<div id="status">Connecting…</div>
+<div id="pads"></div>
+<script type="importmap">{"imports":{"three":"/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const FLOOR = -0.1, RAY_MAX = 3, RAY_ON = 0.05; // metres, metres, trigger level
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#101512');
+const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 20);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+document.body.prepend(renderer.domElement);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// Drag to orbit, scroll to zoom. Starts behind the user, facing the base.
+let yaw = 0.35, pitch = 0.4, range = 1.9;
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!e.buttons) return;
+  yaw -= e.movementX * 0.006;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch + e.movementY * 0.006));
+});
+addEventListener('wheel', e => { range = Math.max(0.4, Math.min(6, range * Math.exp(e.deltaY * 0.001))); });
+
+scene.add(new THREE.HemisphereLight('#ffffff', '#33443a', 2.2));
+const sun = new THREE.DirectionalLight('#ffffff', 2);
+sun.position.set(1, 2, 1.5);
+scene.add(sun);
+const grid = new THREE.GridHelper(2, 20, '#4b6353', '#26332b'); // 10 cm squares
+grid.position.y = FLOOR;
+scene.add(grid);
+
+const COLORS = { left: '#5aa9ff', right: '#ff9f5a', '': '#8b9690' }, TRAIL = 180;
+const part = (geo, color, x, y, z) => {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+  m.position.set(x, y, z);
+  return m;
+};
+function letter(hand) { // floating L, R or ? that always faces the viewer
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = COLORS[hand];
+  g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill();
+  g.fillStyle = '#101512';
+  g.font = 'bold 92px Menlo, monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(hand ? hand[0].toUpperCase() : '?', 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const LETTERS = { left: letter('left'), right: letter('right'), '': letter('') };
+const bases = new Map(), pads = new Map();
+
+function makeBase(id) {
+  const g = new THREE.Group();
+  g.position.x = bases.size * 1.2; // separate bases do not know where the others are
+  g.add(part(new THREE.SphereGeometry(0.035, 32, 16), '#c9d6cd', 0, 0, 0));
+  g.add(part(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 32), '#2c3630', 0, -0.085, 0));
+  scene.add(g);
+  bases.set(id, g);
+  return g;
+}
+function makePad(p) {
+  const base = bases.get(p.base) ?? makeBase(p.base);
+  const body = new THREE.Group();
+  const head = part(new THREE.BoxGeometry(0.045, 0.035, 0.06), '#ffffff', 0, 0, -0.03);
+  body.add(head);
+  body.add(part(new THREE.CapsuleGeometry(0.018, 0.08, 6, 16), '#3a4740', 0, -0.055, 0.01));
+  const stick = part(new THREE.CylinderGeometry(0.008, 0.006, 0.02), '#e8efe9', 0, 0.026, -0.02);
+  const trigger = part(new THREE.BoxGeometry(0.02, 0.018, 0.01), '#e8efe9', 0, -0.012, -0.066);
+  body.add(stick, trigger);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 3), 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 }));
+  line.frustumCulled = false;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: LETTERS[''], depthTest: false }));
+  tag.scale.setScalar(0.08);
+  // Unit-long beam from the nose; scaled to the hit distance each update.
+  const beamGeo = new THREE.CylinderGeometry(0.003, 0.003, 1, 8).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  const glow = () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  const beam = new THREE.Mesh(beamGeo, glow());
+  beam.position.z = -0.072;
+  body.add(beam);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12), glow());
+  beam.visible = dot.visible = false;
+  base.add(body, line, tag, dot);
+  const card = document.createElement('div');
+  card.className = 'pad';
+  card.innerHTML = `<b></b><pre></pre>`;
+  document.getElementById('pads').append(card);
+  return { body, head, tag, beam, dot, hand: null, stick, trigger, line, trail: [], calibrated: p.calibrated, text: card.querySelector('pre'), name: card.querySelector('b'), card };
+}
+
+const n = v => (v < 0 ? '' : '+') + v.toFixed(2);
+function update(p) {
+  const key = p.base + p.sensor;
+  if (!pads.has(key)) pads.set(key, makePad(p));
+  const v = pads.get(key);
+  // Hydra: x right, y away, z up. three.js: x right, y up, z toward the viewer.
+  const [x, y, z] = p.pos, [qw, qx, qy, qz] = p.quat;
+  v.body.position.set(x, z, -y);
+  v.body.quaternion.set(qx, qz, -qy, qw);
+  v.stick.rotation.set(-p.stick[1] * 0.6, 0, -p.stick[0] * 0.6);
+  v.trigger.position.z = -0.066 + p.trigger * 0.008;
+  if (v.calibrated !== p.calibrated) { v.trail = []; v.calibrated = p.calibrated; }
+  v.trail.push([x, z, -y]);
+  if (v.trail.length > TRAIL) v.trail.shift();
+  const pos = v.line.geometry.attributes.position;
+  v.trail.forEach((t, i) => pos.setXYZ(i, ...t));
+  pos.needsUpdate = true;
+  v.line.geometry.setDrawRange(0, v.trail.length);
+  v.tag.position.set(x, z + 0.11, -y);
+  const hand = p.hand ?? '';
+  if (v.hand !== hand) {
+    v.hand = hand;
+    v.head.material.color.set(COLORS[hand]);
+    for (const o of [v.line, v.beam, v.dot]) o.material.color.set(COLORS[hand]);
+    v.tag.material.map = LETTERS[hand];
+    v.card.style.setProperty('--c', COLORS[hand]);
+    v.card.style.order = hand === 'right' ? 1 : 0; // left card on the left
+  }
+  v.beam.visible = p.trigger > RAY_ON;
+  v.dot.visible = false;
+  if (v.beam.visible) {
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(v.body.quaternion);
+    const from = v.beam.position.clone().applyQuaternion(v.body.quaternion).add(v.body.position);
+    const hit = (FLOOR - from.y) / dir.y; // distance to the floor, if it is ahead
+    const onFloor = hit > 0 && hit < RAY_MAX;
+    const length = onFloor ? hit : RAY_MAX;
+    v.beam.scale.z = length;
+    v.beam.material.opacity = v.dot.material.opacity = 0.35 + 0.65 * p.trigger;
+    v.dot.visible = onFloor;
+    v.dot.position.copy(from).addScaledVector(dir, length);
+  }
+  v.name.textContent = p.hand ? p.hand[0].toUpperCase() + p.hand.slice(1) : `Controller ${p.sensor}`;
+  v.text.textContent = `pos   ${p.pos.map(n).join(' ')} m\nstick ${p.stick.map(n).join(' ')}\ntrig  ${p.trigger.toFixed(2)}\n` +
+    (p.buttons.join(' ') || '-') + (p.calibrated ? '' : '\nNot calibrated');
+  v.text.className = p.calibrated ? '' : 'warn';
+}
+
+let latest = null;
+const status = document.getElementById('status');
+const events = new EventSource('/events');
+events.onmessage = e => { latest = JSON.parse(e.data); };
+events.onerror = () => { latest = null; status.textContent = 'Lost connection to view.py'; };
+renderer.setAnimationLoop(() => {
+  if (latest) {
+    const live = new Set(latest.map(p => p.base + p.sensor));
+    latest.forEach(update);
+    pads.forEach((v, k) => { if (!live.has(k)) v.dot.visible = false; v.body.visible = v.line.visible = v.tag.visible = live.has(k); v.card.hidden = !live.has(k); });
+    status.textContent = !latest.length ? 'Waiting for the Hydra…'
+      : latest.every(p => p.calibrated) ? 'Tracking. Drag to orbit, scroll to zoom.'
+      : 'Rest both controllers in the dents on the base for a second.';
+  }
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(range);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+});
+</script>
+</html>
